@@ -1,53 +1,63 @@
 ---
 name: agent-temp-mail
-description: Give the agent a disposable email inbox to receive verification codes and magic links. Use when a signup/login/test flow asks for an email address and a code or confirmation link must be received — create an inbox with `new`, use the address, then run `otp` to get the code. Free, no signup, no API key.
+description: Zero-config E2E auth testing inbox for AI coding agents. Use when testing your own app's signup/login/email-verification flow in dev/staging — especially with hosted auth/senders (Supabase Auth, Clerk, Resend) or remote staging E2E where local SMTP catchers (Mailpit/MailHog) cannot intercept public mail. Create a disposable test inbox with `new`, submit the address to your own test form, then run `otp` to extract the verification code or magic link. Free, no signup, no API key.
 ---
 
 # agent-temp-mail
 
-A throwaway inbox for the agent: create an address, receive the verification
-email, extract the code or magic link. Pure Python stdlib, zero dependencies.
+A zero-config disposable test inbox so the agent can run the
+email-verification step of its own auth flow end to end. Pure Python
+stdlib, zero dependencies.
+
+Scope: testing your own app in dev/staging only. Never receive production
+data or sensitive credentials here; no guarantee against third-party
+anti-abuse systems (many senders reject disposable domains outright).
 
 ## Commands
 
 Run the bundled script (path relative to this skill directory):
 
 ```bash
-python3 scripts/tempmail.py new            # create inbox, prints the address
+python3 scripts/tempmail.py new            # create test inbox, prints the address
 python3 scripts/tempmail.py otp            # block until code/link arrives, print only that
 python3 scripts/tempmail.py wait           # block until any mail arrives, print it in full
 python3 scripts/tempmail.py address        # print current inbox address
 ```
 
-Options: `otp|wait --timeout 180 --from <sender-substring> --subject <substring>`;
-`new --provider mail.tm|guerrilla|tempmail.plus` to force a provider
-(default: try in that order, auto-failover).
+Options:
+- `--session <id>` (alias `--id`) on every command: named inbox sessions,
+  each with its own state — use separate sessions for parallel agents or
+  multi-account flows (register A → invite B). Default session unchanged.
+- `--json` on every command: structured output for stable parsing.
+- `otp|wait --timeout 180 --from <sender-substring> --subject <substring>`
+- `new --provider mail.tm|tempmail.plus` to force a provider (default:
+  mail.tm first, auto-failover). Env `AGENT_TEMP_MAIL_PROVIDER` does the same.
 
 ## Typical flow
 
-1. `new` → get `something@domain`. Fill it into the signup/test form.
-2. `otp --timeout 180` → prints the 4–8 digit code (Chinese/English mails,
-   spaced digits like `720 155` handled) and/or the verify/magic link.
+1. `new --json` → get `address`. Submit it to your own app's test form.
+2. `otp --timeout 180 --json` → `code` (4–8 digits, Chinese/English mails,
+   spaced digits like `720 155` handled) and/or verify/magic `link`.
 3. Enter the code / open the link. Done — the inbox is disposable.
 
-## Providers (all free, no key)
+## Providers (both free, no key, verified end to end)
 
 | Provider | Privacy | Notes |
 |---|---|---|
 | mail.tm | Private account, password-protected | First choice |
-| Guerrilla Mail | Session-token inbox | Fallback |
-| tempmail.plus | **Public inbox** — anyone who knows the address can read it | Last resort only |
+| tempmail.plus | **Public inbox** — anyone who knows the address can read it | Last resort; CLI prints `[WARNING: PUBLIC INBOX]` |
 
-State (address + credentials) is stored in `~/.cache/agent-temp-mail/state.json`
-(mode 600), never in the repo.
+State (address + credentials) is stored per session in
+`~/.cache/agent-temp-mail/` (mode 600), never in the repo.
 
 ## Rules
 
-- Mail passes through third-party disposable-mail services. Never use this
-  for sensitive mail, password resets of real accounts, or anything you
-  would not paste in public.
-- Big sites often block disposable domains. If an address is rejected or no
-  mail arrives, run `new` again (or force another `--provider`) and retry
-  once; if it still fails, tell the user — do not loop forever.
+- Test data only. Mail passes through third-party disposable-mail
+  services; the fallback inbox is public. Never use for production data,
+  real-account password resets, or sensitive credentials.
+- If no mail arrives, read the timeout hint: hosted senders often bounce
+  disposable domains. Run `new` again (or force the other `--provider`)
+  and resend once; if it still fails, tell the user — do not loop forever.
 - Codes expire fast: run `otp` right after submitting the form.
-- One inbox at a time; `new` replaces the previous state.
+- Pure-local mail flow? A local catcher (Mailpit/MailHog) is better; this
+  skill is for public-mail paths (hosted auth/senders, remote staging).
