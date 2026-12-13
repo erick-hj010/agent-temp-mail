@@ -476,6 +476,21 @@ def positive_int(v):
     return n
 
 
+class JsonAwareParser(argparse.ArgumentParser):
+    """Argument errors honor --json too: structured error on stdout.
+
+    argparse normally prints usage to stderr and exits 2; callers parsing
+    --json output would choke on that. If --json appears anywhere in argv,
+    emit {"error": ...} on stdout instead (exit code stays 2).
+    """
+
+    def error(self, message):
+        if "--json" in sys.argv[1:]:
+            print(json.dumps({"error": message}, ensure_ascii=False))
+            sys.exit(2)
+        super().error(message)
+
+
 def add_common(p):
     p.add_argument("--session", "--id", dest="session", default=None,
                    help="named inbox session (default: 'default'); "
@@ -485,8 +500,8 @@ def add_common(p):
 
 def main():
     global ARGS
-    p = argparse.ArgumentParser(prog="tempmail", description=__doc__)
-    sub = p.add_subparsers(dest="cmd", required=True)
+    p = JsonAwareParser(prog="tempmail", description=__doc__)
+    sub = p.add_subparsers(dest="cmd", required=True, parser_class=JsonAwareParser)
     n = sub.add_parser("new", help="create inbox, print address")
     n.add_argument("--provider", choices=[x[0] for x in PROVIDERS],
                    help="force a provider (default: mail.tm, failover to tempmail.plus)")

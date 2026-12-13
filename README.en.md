@@ -34,7 +34,7 @@ python3 scripts/tempmail.py wait             # 等任意一封信，输出全文
 - Extracts Chinese and English codes, including `您的验证码是 483920` and `Your code is 720 155`, and Magic Links.
 - Automatically fails over between two verified free providers: private mail.tm first; public tempmail.plus as fallback, clearly marked `[WARNING: PUBLIC INBOX]`.
 - Separate inbox sessions with `--session a` / `--session b`, useful for parallel agent terminals and flows such as “register A → invite B”.
-- `--json` provides structured output (errors also go to stdout as `{"error": ...}`); supported by `new/otp/wait/address/list/clean`.
+- `--json` provides structured output (argument errors too, as `{"error": ...}` on stdout with exit code 2); supported by `new/otp/wait/address/list/clean`. Only the latest 10 messages are scanned; no pagination.
 - `--private-only` disables public-inbox fallback; `otp/wait --fresh` rereads seen mail (old codes are not reread by default); `list` lists messages and `clean` clears session state.
 - Inbox credentials stay in local `~/.cache/agent-temp-mail/` (directory mode 700, files 600, atomic writes; `XDG_CACHE_HOME` / `AGENT_TEMP_MAIL_CACHE_DIR` can change the location), never in the repository.
 - Errors explain rate limits, rejection, and timeouts with next steps.

@@ -414,6 +414,31 @@ class TempMailTest(unittest.TestCase):
         with mock.patch("sys.argv", ["tempmail", "otp", "--timeout", "0"]), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             tm.main()
 
+    def test_cli_argument_errors_are_json_under_json_flag(self):
+        for argv in (["tempmail", "otp", "--timeout", "0", "--json"],
+                     ["tempmail", "new", "--provider", "bogus", "--json"],
+                     ["tempmail", "bogus", "--json"],
+                     ["tempmail", "list", "--nope", "--json"]):
+            with self.subTest(argv=argv):
+                out, err = io.StringIO(), io.StringIO()
+                with mock.patch("sys.argv", argv), contextlib.redirect_stdout(out), \
+                        contextlib.redirect_stderr(err), \
+                        self.assertRaises(SystemExit) as raised:
+                    tm.main()
+                self.assertEqual(raised.exception.code, 2)
+                self.assertIn("error", json.loads(out.getvalue()))
+                self.assertEqual(err.getvalue(), "")
+
+    def test_cli_argument_errors_stay_human_without_json_flag(self):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch("sys.argv", ["tempmail", "otp", "--timeout", "0"]), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
+                self.assertRaises(SystemExit) as raised:
+            tm.main()
+        self.assertEqual(raised.exception.code, 2)
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn("usage", err.getvalue())
+
     def test_cli_address_json_includes_public_warning(self):
         self.state(provider="tempmail.plus")
         with mock.patch("sys.argv", ["tempmail", "address", "--json"]):

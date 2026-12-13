@@ -44,7 +44,7 @@ Options:
 - `--from` matches the sender **address** substring only, not display name.
 - Mind your shell tool's own timeout: `--timeout 180` needs a tool timeout
   above that, or lower `--timeout` and re-run.
-- `--json` errors are structured too: `{"error": ...}` on stdout, exit 1.
+- `--json` errors are structured too: `{"error": ...}` on stdout (runtime errors exit 1, argument errors exit 2). Only the latest 10 messages are scanned; no pagination.
 
 ## Typical flow
 

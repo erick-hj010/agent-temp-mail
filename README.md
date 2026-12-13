@@ -35,7 +35,7 @@ python3 scripts/tempmail.py wait             # 等任意一封信，输出全文
 - 中英文验证码都认：`您的验证码是 483920`、`Your code is 720 155`、Magic Link 都能抠
 - 两个已验通的免费源自动故障切换：mail.tm（私有）优先，tempmail.plus（公开）兜底并醒目标注 `[WARNING: PUBLIC INBOX]`
 - 多邮箱会话：`--session a` / `--session b` 各存各的，同时开两个智能体终端、测「注册 A → 邀请 B」不串台
-- `--json` 结构化输出（含错误也走 stdout 的 `{"error": ...}`），智能体解析更稳：`new/otp/wait/address/list/clean` 全支持
+- `--json` 结构化输出（含参数错误也走 stdout 的 `{"error": ...}`、退出码 2），智能体解析更稳：`new/otp/wait/address/list/clean` 全支持；只看最近 10 封、不翻页
 - `--private-only` 禁止降级到公开箱；`otp/wait --fresh` 重读已见邮件（默认不重复读旧码）；`list` 看箱内邮件、`clean` 清会话状态
 - 邮箱凭据只存本机 `~/.cache/agent-temp-mail/`（目录 700、文件 600、原子写入；`XDG_CACHE_HOME`/`AGENT_TEMP_MAIL_CACHE_DIR` 可改位置），不进仓库
 - 报错写透：限流、被拒、超时分别提示原因和下一步，不让你对着 traceback 猜

@@ -34,7 +34,7 @@ python3 scripts/tempmail.py wait             # 等任意一封信，输出全文
 - 中国語・英語のコード、`您的验证码是 483920` や `Your code is 720 155` のような空白入りコード、Magic Link を抽出します。
 - 検証済みの無料プロバイダーを自動切替します。非公開の mail.tm を優先し、公開の tempmail.plus は `[WARNING: PUBLIC INBOX]` と明示して予備に使います。
 - `--session a` / `--session b` で受信箱を分離できます。複数エージェントや「A を登録 → B を招待」のテストに便利です。
-- `--json` は構造化出力を返します（エラーも stdout の `{"error": ...}`）。`new/otp/wait/address/list/clean` に対応します。
+- `--json` は構造化出力を返します（引数エラーも stdout の `{"error": ...}`、終了コード 2）。`new/otp/wait/address/list/clean` に対応します。直近 10 通のみ確認し、ページ送りはありません。
 - `--private-only` は公開受信箱への切替を禁止します。`otp/wait --fresh` は既読メールを再取得します（既定では古いコードを再表示しません）。`list` はメール一覧、`clean` はセッション状態を削除します。
 - 認証情報はローカルの `~/.cache/agent-temp-mail/` に保存します（ディレクトリ 700、ファイル 600、原子的書込み）。`XDG_CACHE_HOME` / `AGENT_TEMP_MAIL_CACHE_DIR` で場所を変更でき、リポジトリには保存しません。
 - レート制限、拒否、タイムアウトを区別し、次の対応を表示します。
