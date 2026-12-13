@@ -15,9 +15,10 @@ production data or sensitive credentials, and no guarantee against any
 third party's anti-abuse systems (many senders reject disposable domains).
 """
 import argparse, hashlib, html as html_mod, json, os, re, secrets, socket
-import string, sys, time
+import string, sys, tempfile, time
 import urllib.request, urllib.parse, urllib.error
 from html.parser import HTMLParser
+from contextvars import ContextVar
 
 _cache_base = os.environ.get("AGENT_TEMP_MAIL_CACHE_DIR") or os.path.join(
     os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache"),
@@ -26,6 +27,7 @@ CACHE = _cache_base
 UA = {"User-Agent": "Mozilla/5.0 (agent-temp-mail)", "Accept": "application/json",
       "Accept-Encoding": "identity"}
 PUBLIC_PROVIDERS = {"tempmail.plus"}
+POLL_END = ContextVar("poll_end", default=None)
 ARGS = None  # set in main(); used for --json error output
 
 
@@ -49,11 +51,13 @@ def state_path(session):
 
 def save_state(st, session=None):
     os.makedirs(CACHE, mode=0o700, exist_ok=True)
+    os.chmod(CACHE, 0o700)
     path = state_path(session if session is not None else st.get("session"))
-    tmp = path + f".tmp{os.getpid()}"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
+    with tempfile.NamedTemporaryFile(mode="w", dir=CACHE, prefix=".state-",
+                                     delete=False) as f:
+        os.chmod(f.name, 0o600)
         json.dump(st, f)
+        tmp = f.name
     os.replace(tmp, path)
 
 
@@ -66,9 +70,21 @@ def load_state(session):
             st = json.load(f)
     except (json.JSONDecodeError, UnicodeDecodeError):
         fail(f"state file {path} is corrupt (not valid JSON): run `new` to recreate the inbox")
-    if st.get("provider") not in {name for name, _, _ in PROVIDERS}:
-        fail(f"state provider '{st.get('provider')}' is not supported by this version "
+    except OSError as error:
+        fail(f"cannot read state file {path}: {error}")
+    if not isinstance(st, dict) or not isinstance(st.get("provider"), str):
+        fail(f"invalid state in {path}: expected an object with provider")
+    if st["provider"] not in {name for name, _, _ in PROVIDERS}:
+        fail(f"state provider '{st['provider']}' is not supported by this version "
              f"(removed source?): run `new` for a fresh inbox")
+    required = ["address"]
+    if st["provider"] == "mail.tm":
+        required.extend(["password", "token"])
+    history = st.get("seen_ids", [])
+    if (any(not isinstance(st.get(field), str) or not st[field] for field in required)
+            or not isinstance(history, list) or not all(isinstance(item, str) for item in history)
+            or st.get("session", "default") != (session or "default")):
+        fail(f"invalid or mismatched state in {path}: run `new` to recreate it")
     return st
 
 
@@ -91,6 +107,16 @@ def describe_error(e):
     return f"{type(e).__name__}: {e}"
 
 
+def budget(seconds):
+    deadline = POLL_END.get()
+    if deadline is None:
+        return seconds
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError("poll deadline reached")
+    return min(seconds, remaining)
+
+
 def http(method, url, data=None, headers=None, timeout=25):
     h = dict(UA)
     if headers: h.update(headers)
@@ -99,20 +125,21 @@ def http(method, url, data=None, headers=None, timeout=25):
         body = json.dumps(data).encode()
         h["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=body, headers=h, method=method)
-    last = None
     for attempt in range(3):  # some providers drop connections intermittently
+        request_timeout = budget(timeout)
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
+            with urllib.request.urlopen(req, timeout=request_timeout) as r:
                 raw = r.read().decode("utf-8", "replace")
             break
         except urllib.error.HTTPError as e:
-            if e.code == 429 and attempt < 2:  # short backoff on rate limit
-                time.sleep(2 * (attempt + 1)); last = e; continue
-            raise
-        except Exception as e:
-            last = e; time.sleep(1 + attempt)
-    else:
-        raise last
+            if (e.code != 429 or attempt == 2 or (e.headers and e.headers.get("Retry-After"))):
+                raise
+            e.close()
+            time.sleep(budget(2 * (attempt + 1)))
+        except OSError:
+            if method != "GET" or attempt == 2:
+                raise
+            time.sleep(budget(1 + attempt))
     try: return json.loads(raw)
     except Exception: return raw
 
@@ -199,7 +226,9 @@ def msgs_mailtm(st, prefilter=None):
         save_state(st)
         lst = _list()
     if isinstance(lst, dict):
-        lst = lst.get("hydra:member") or []
+        lst = lst.get("hydra:member")
+    if not isinstance(lst, list):
+        raise ValueError("mail.tm: invalid message list")
     out = []
     for m in lst[:10]:
         meta = {"id": m["id"], "from": (m.get("from") or {}).get("address", ""),
@@ -231,7 +260,9 @@ def msgs_tempmailplus(st, prefilter=None):
     r = expect_dict(http("GET", f"https://tempmail.plus/api/mails?{q}"),
                     "tempmail.plus list")
     out = []
-    for m in (r.get("mail_list") or [])[:10]:
+    if r.get("result") is False or not isinstance(r.get("mail_list"), list):
+        raise ValueError("tempmail.plus: rejected or invalid message list")
+    for m in r["mail_list"][:10]:
         meta = {"id": str(m["mail_id"]), "from": m.get("from_mail", ""),
                 "subject": m.get("subject", "")}
         if prefilter and not prefilter(meta):
@@ -335,25 +366,41 @@ def cmd_new(args):
 
 
 def poll(args, want_otp):
+    token = POLL_END.set(time.monotonic() + args.timeout)
+    try:
+        return poll_until_deadline(args, want_otp)
+    finally:
+        POLL_END.reset(token)
+
+
+def poll_until_deadline(args, want_otp):
     st = load_state(args.session)
     history = set() if args.fresh else set(st.get("seen_ids") or [])
     seen = set(history)
-    received_unmatched = 0
-    deadline = time.time() + args.timeout
+    observed = set()
+    last_error = None
+    deadline = POLL_END.get()
 
     def prefilter(meta):
+        if meta["id"] not in history:
+            observed.add(meta["id"])
         if meta["id"] in seen: return False
         if args.from_ and args.from_.lower() not in meta["from"].lower(): return False
         if args.subject and args.subject.lower() not in meta["subject"].lower(): return False
         return True
 
-    while True:
+    while time.monotonic() < deadline:
         try:
             msgs = messages(st, prefilter)
-            # count mail that exists but does not match, for an honest timeout
-            received_unmatched = 0
+            last_error = None
         except Exception as e:
-            print(f"poll error: {describe_error(e)}", file=sys.stderr); msgs = []
+            last_error = describe_error(e)
+            if isinstance(e, urllib.error.HTTPError) and 400 <= e.code < 500:
+                fail(f"poll failed: {last_error}")
+            print(f"poll error: {last_error}", file=sys.stderr)
+            msgs = []
+        if time.monotonic() >= deadline:
+            break
         for m in msgs:
             seen.add(m["id"])
             code, link = extract(m["subject"] + "\n" + m["text"])
@@ -368,7 +415,6 @@ def poll(args, want_otp):
                           "subject": m["subject"], **base},
                          [x for x in (code, link) if x])
                     return
-                received_unmatched += 1
                 continue
             st["seen_ids"] = sorted(seen)[-50:]; save_state(st)
             emit(args,
@@ -376,32 +422,32 @@ def poll(args, want_otp):
                   "text": m["text"].strip(), **base},
                  [f"From: {m['from']}\nSubject: {m['subject']}\n\n{m['text'].strip()}"])
             return
-        if time.time() >= deadline:
-            # one last unfiltered look to distinguish "no mail" from "mail
-            # arrived but did not match filters/extraction"
-            try:
-                total = len(messages(st, lambda meta: meta["id"] not in history))
-            except Exception:
-                total = received_unmatched
-            if total:
-                fail(f"timeout after {args.timeout}s: {total} mail(s) arrived for "
-                     f"{st['address']} but none matched the filters/extraction. "
-                     f"Run `wait` (add --fresh to include already-seen mail) to "
-                     f"inspect, or loosen --from/--subject.")
-            fail(
-                f"timeout after {args.timeout}s, no matching mail for {st['address']}.\n"
-                "Possible causes: (1) the sender rejected/bounced this disposable "
-                "domain -- common with hosted senders protecting deliverability; "
-                "run `new` (try --provider tempmail.plus) and resend. "
-                "(2) mail still in transit -- rerun with a longer --timeout. "
-                "(3) provider outage -- check with `address`, then `new` again.")
-        time.sleep(args.interval)
+        time.sleep(max(0, min(args.interval, deadline - time.monotonic())))
+    if observed:
+        fail(f"timeout after {args.timeout}s: {len(observed)} mail(s) arrived for "
+             f"{st['address']} but none matched the filters/extraction. "
+             f"Run `wait` (add --fresh to include already-seen mail) to "
+             f"inspect, or loosen --from/--subject.")
+    detail = f"\nLast poll error: {last_error}" if last_error else ""
+    fail(
+        f"timeout after {args.timeout}s, no matching mail for {st['address']}.\n"
+        "Possible causes: (1) the sender rejected/bounced this disposable "
+        "domain -- common with hosted senders protecting deliverability; "
+        "run `new` (try --provider tempmail.plus) and resend. "
+        "(2) mail still in transit -- rerun with a longer --timeout. "
+        f"(3) provider outage -- check with `address`, then `new` again.{detail}")
 
 
 def cmd_list(args):
     st = load_state(args.session)
+    msgs = []
+
+    def metadata_only(meta):
+        msgs.append(meta)
+        return False
+
     try:
-        msgs = messages(st)
+        messages(st, metadata_only)
     except Exception as e:
         fail(f"list failed: {describe_error(e)}")
     emit(args,

@@ -1,5 +1,7 @@
 # agent-temp-mail 📬
 
+[English](README.en.md) · [日本語](README.ja.md)
+
 **给 AI 编程智能体用的零配置 Auth 端到端测试收件箱。**
 
 > ⚠️ 仅限自建应用 Dev/Staging 测试；不保证绕过第三方反滥用（临时域名常被拒收）；严禁收生产数据/敏感凭证——兜底源 tempmail.plus 是**公开收件箱**。本地 SMTP 链路请用 Mailpit/Inbucket，托管发信（Supabase/Clerk/Resend）的公网邮件才需要本工具。
