@@ -1,6 +1,6 @@
 ---
 name: agent-temp-mail
-description: Zero-config E2E auth testing inbox for AI coding agents. Use when testing your own app's signup/login/email-verification flow in dev/staging — especially with hosted auth/senders (Supabase Auth, Clerk, Resend) or remote staging E2E where local SMTP catchers (Mailpit/MailHog) cannot intercept public mail. Create a disposable test inbox with `new`, submit the address to your own test form, then run `otp` to extract the verification code or magic link. Free, no signup, no API key.
+description: Zero-config E2E auth testing inbox for AI coding agents. Use when testing your own app's signup/login/email-verification/OTP/password-reset/invite flow in dev/staging (incl. Playwright E2E, temp mail / disposable inbox needs) — especially with hosted auth/senders (Supabase Auth, Clerk, Resend) or remote staging E2E where local SMTP catchers (Mailpit/MailHog) cannot intercept public mail. Not for third-party site registration, real-account recovery, or production mail. Create a disposable test inbox with `new`, submit the address to your own test form, then run `otp` to extract the verification code or magic link. Free, no signup, no API key.
 ---
 
 # agent-temp-mail
@@ -15,13 +15,18 @@ anti-abuse systems (many senders reject disposable domains outright).
 
 ## Commands
 
-Run the bundled script (path relative to this skill directory):
+Locate the script from this file's absolute path: let `SKILL_DIR` be the
+directory containing the SKILL.md you just read, and always call
+`python3 "$SKILL_DIR/scripts/tempmail.py"` — do not assume the current
+working directory is the skill directory.
 
 ```bash
-python3 scripts/tempmail.py new            # create test inbox, prints the address
-python3 scripts/tempmail.py otp            # block until code/link arrives, print only that
-python3 scripts/tempmail.py wait           # block until any mail arrives, print it in full
-python3 scripts/tempmail.py address        # print current inbox address
+python3 "$SKILL_DIR/scripts/tempmail.py" new      # create test inbox, prints the address
+python3 "$SKILL_DIR/scripts/tempmail.py" otp      # block until code/link arrives, print only that
+python3 "$SKILL_DIR/scripts/tempmail.py" wait     # block until any mail arrives, print it in full
+python3 "$SKILL_DIR/scripts/tempmail.py" address  # print current inbox address
+python3 "$SKILL_DIR/scripts/tempmail.py" list     # list inbox mail (metadata)
+python3 "$SKILL_DIR/scripts/tempmail.py" clean    # delete this session's saved state
 ```
 
 Options:
@@ -31,7 +36,15 @@ Options:
 - `--json` on every command: structured output for stable parsing.
 - `otp|wait --timeout 180 --from <sender-substring> --subject <substring>`
 - `new --provider mail.tm|tempmail.plus` to force a provider (default:
-  mail.tm first, auto-failover). Env `AGENT_TEMP_MAIL_PROVIDER` does the same.
+  mail.tm first, auto-failover; failover reason is reported).
+  `new --private-only` never falls back to the public inbox.
+  Env `AGENT_TEMP_MAIL_PROVIDER` forces a provider too.
+- `otp|wait --fresh` re-reads already-seen mail (by default seen mail ids
+  persist, so a second run will not return the old code).
+- `--from` matches the sender **address** substring only, not display name.
+- Mind your shell tool's own timeout: `--timeout 180` needs a tool timeout
+  above that, or lower `--timeout` and re-run.
+- `--json` errors are structured too: `{"error": ...}` on stdout, exit 1.
 
 ## Typical flow
 
@@ -48,7 +61,8 @@ Options:
 | tempmail.plus | **Public inbox** — anyone who knows the address can read it | Last resort; CLI prints `[WARNING: PUBLIC INBOX]` |
 
 State (address + credentials) is stored per session in
-`~/.cache/agent-temp-mail/` (mode 600), never in the repo.
+`~/.cache/agent-temp-mail/` (dir 700, file 600; `XDG_CACHE_HOME` /
+`AGENT_TEMP_MAIL_CACHE_DIR` override), never in the repo. Python 3.7+.
 
 ## Rules
 
@@ -58,6 +72,8 @@ State (address + credentials) is stored per session in
 - If no mail arrives, read the timeout hint: hosted senders often bounce
   disposable domains. Run `new` again (or force the other `--provider`)
   and resend once; if it still fails, tell the user — do not loop forever.
+  If the hint says mail arrived but did not match, run `wait --fresh` to
+  inspect the full text instead of resending.
 - Codes expire fast: run `otp` right after submitting the form.
 - Pure-local mail flow? A local catcher (Mailpit/MailHog) is better; this
   skill is for public-mail paths (hosted auth/senders, remote staging).

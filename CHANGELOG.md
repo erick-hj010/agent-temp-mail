@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.0 — 2026-12-13（第二轮外部审核后修改）
+
+- **提取修准**：HTML 邮件用标准库 HTMLParser 剥离 `<style>/<script>` 并保留 `<a href>` 链接、做 unescape；排除 CSS 色号 `#123456`、日期误抓与静态图片 URL；补 `/reset-password`、`/signin`、`/invite`、`/callback` 等 Auth 路由。
+- **GIF 诚实标注**：README/CHANGELOG 明示演示图为模拟示意（按真实 CLI 输出渲染），非真机录屏。
+- **脚本定位与权限**：`tempmail.py` 加可执行权限；SKILL.md 改为基于 SKILL.md 绝对路径推导 `$SKILL_DIR` 调用。
+- **故障切换真实化**：tempmail.plus 建箱先真探测 API；HTTP 429 短退避重试；降级公开箱时报首选源失败原因（`--json` 带 `failover_reason`）；新增 `--private-only` 禁止降级公开箱。
+- **`--json` 错误结构化**：所有错误走 stdout `{"error": ...}` + exit 1，`new --json` 不再往 stderr 打印人类提示；坏状态文件/非 JSON 响应给明确提示不抛 traceback。
+- **不读旧码**：已见邮件 id 持久化，`--fresh` 才重读；列表阶段先按 seen/发件人/主题过滤再拉正文（减 N+1）；超时区分「没收到」与「收到但未匹配」（提示跑 `wait`）。
+- 建议改一并落地：`list`/`clean` 命令、`--interval/--timeout` 正数校验、全命令 `--json` schema 统一（session/public/warning）、状态目录尊重 XDG 与环境变量覆盖+原子写入+会话名防碰撞、mail.tm 过滤私有域名、README 首屏压缩边界声明并补 Claude Code/Cursor 与 Python 3.7+ 前提。
+- 2026-12-13 实测：mail.tm 建箱/list/otp 超时结构化错误、tempmail.plus 探测建箱均通（本机 IP 未再撞 403）。
+
 ## v0.2.0 — 2026-12-11
 
 按外部审核意见改版：定位收窄、砍半成品源、补会话与结构化输出。
@@ -10,7 +21,7 @@
 - **`--json` 结构化输出**：`new`/`otp`/`wait`/`address` 全支持
 - 话术重定位为「零配置 Auth 端到端测试收件箱」：README/SKILL.md 首屏点名 Supabase Auth / Clerk / Resend / Playwright / Staging E2E 场景，顶部边界声明（仅自建 Dev/Staging、禁收生产数据），新增「为什么不用 Mailpit」一节
 - 报错写透：限流（429）/被拒（401/403）/超时/域名被发信方拒收分别提示原因与下一步；预留自定义源扩展口（环境变量 `AGENT_TEMP_MAIL_PROVIDER` 固定源，`PROVIDERS` 列表可追加自建源）
-- README 加终端演示 GIF（真实命令输出录制）
+- README 加终端演示 GIF（模拟示意，按真实 CLI 输出文本渲染，非录屏）
 
 ## v0.1.0 — 2026-12-11
 
