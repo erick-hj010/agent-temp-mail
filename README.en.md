@@ -28,10 +28,10 @@ The agent can invoke it, or run it manually:
 python3 scripts/tempmail.py new              # 生成测试邮箱，输出地址
 # 把地址填进你自己应用的注册/测试表单
 python3 scripts/tempmail.py otp              # 等信，输出验证码（和/或激活链接）
-python3 scripts/tempmail.py wait             # 等任意一封信，输出全文
+python3 scripts/tempmail.py wait             # block until an unseen mail arrives, print it in full (--fresh re-reads seen)
 ```
 
-- Extracts Chinese and English codes, including `您的验证码是 483920` and `Your code is 720 155`, and Magic Links.
+- Extracts Chinese and English codes, including `您的验证码是 483920` and `Your code is 720 155`, and Magic Links. Extraction is heuristic: with no code context it falls back to the first plausible 6-digit number in the body, which may be an order number or other digits — treat the result as a candidate, not a guarantee; if unsure, run `wait --fresh` and check the full text.
 - Automatically fails over between two verified free providers: private mail.tm first; public tempmail.plus as fallback, clearly marked `[WARNING: PUBLIC INBOX]`.
 - Separate inbox sessions with `--session a` / `--session b`, useful for parallel agent terminals and flows such as “register A → invite B”.
 - `--json` provides structured output (argument errors too, as `{"error": ...}` on stdout with exit code 2); supported by `new/otp/wait/address/list/clean`. Only the latest 10 messages are scanned; no pagination.

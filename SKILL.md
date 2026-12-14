@@ -23,7 +23,7 @@ working directory is the skill directory.
 ```bash
 python3 "$SKILL_DIR/scripts/tempmail.py" new      # create test inbox, prints the address
 python3 "$SKILL_DIR/scripts/tempmail.py" otp      # block until code/link arrives, print only that
-python3 "$SKILL_DIR/scripts/tempmail.py" wait     # block until any mail arrives, print it in full
+python3 "$SKILL_DIR/scripts/tempmail.py" wait     # block until an unseen mail arrives, print it in full (--fresh re-reads seen)
 python3 "$SKILL_DIR/scripts/tempmail.py" address  # print current inbox address
 python3 "$SKILL_DIR/scripts/tempmail.py" list     # list inbox mail (metadata)
 python3 "$SKILL_DIR/scripts/tempmail.py" clean    # delete this session's saved state
@@ -52,6 +52,11 @@ Options:
 2. `otp --timeout 180 --json` → `code` (4–8 digits, Chinese/English mails,
    spaced digits like `720 155` handled) and/or verify/magic `link`.
 3. Enter the code / open the link. Done — the inbox is disposable.
+
+Extraction is heuristic: if no code context matches, it falls back to the
+first plausible 6-digit number in the body, which can be an order number or
+other digits — the result is a candidate, not a guarantee. If the code is
+rejected or looks off, run `wait --fresh` and check the full text.
 
 ## Providers (both free, no key, verified end to end)
 

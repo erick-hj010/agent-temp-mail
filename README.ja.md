@@ -28,10 +28,10 @@ Muse / Claude Code / Codex / Cursor / Gemini CLI / OpenCode など、スキル�
 python3 scripts/tempmail.py new              # 生成测试邮箱，输出地址
 # 把地址填进你自己应用的注册/测试表单
 python3 scripts/tempmail.py otp              # 等信，输出验证码（和/或激活链接）
-python3 scripts/tempmail.py wait             # 等任意一封信，输出全文
+python3 scripts/tempmail.py wait             # 未読メールを待ち、全文を表示（--fresh で既読を再取得）
 ```
 
-- 中国語・英語のコード、`您的验证码是 483920` や `Your code is 720 155` のような空白入りコード、Magic Link を抽出します。
+- 中国語・英語のコード、`您的验证码是 483920` や `Your code is 720 155` のような空白入りコード、Magic Link を抽出します。抽出はヒューリスティックです。コードの文脈が見つからない場合は本文中の最初の 6 桁数字にフォールバックするため、注文番号などを誤抽出する可能性があります。結果は候補であり正確さは保証されません。不安な場合は `wait --fresh` で全文を確認してください。
 - 検証済みの無料プロバイダーを自動切替します。非公開の mail.tm を優先し、公開の tempmail.plus は `[WARNING: PUBLIC INBOX]` と明示して予備に使います。
 - `--session a` / `--session b` で受信箱を分離できます。複数エージェントや「A を登録 → B を招待」のテストに便利です。
 - `--json` は構造化出力を返します（引数エラーも stdout の `{"error": ...}`、終了コード 2）。`new/otp/wait/address/list/clean` に対応します。直近 10 通のみ確認し、ページ送りはありません。
