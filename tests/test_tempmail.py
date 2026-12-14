@@ -331,6 +331,18 @@ class TempMailTest(unittest.TestCase):
         self.assertEqual(payload["code"], "123456")
         self.assertIn("m1", save.call_args.args[0]["seen_ids"])
 
+    def test_poll_seen_ids_trimmed_by_processing_order(self):
+        self.state(seen_ids=[str(n) for n in range(950, 1000)])
+        args = self.args()
+        with mock.patch.object(tm, "messages", return_value=[{"id": "1000", "from": "a@b",
+                "subject": "Your code", "text": "OTP: 123456"}]), \
+             mock.patch.object(tm, "save_state") as save:
+            self.output(tm.poll, args, True)
+        saved = save.call_args.args[0]["seen_ids"]
+        self.assertEqual(len(saved), 50)
+        self.assertEqual(saved[-1], "1000")
+        self.assertNotIn("950", saved)
+
     def test_poll_wait_outputs_message(self):
         self.state()
         args = self.args()

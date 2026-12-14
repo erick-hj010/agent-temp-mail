@@ -186,7 +186,7 @@ def html_to_text(html):
         return html_mod.unescape(re.sub(r"<[^>]+>", " ", html))
     text = " ".join("".join(p.parts).split())
     if p.links:
-        text += "\n" + "\n".join(html_mod.unescape(u) for u in p.links)
+        text += "\n" + "\n".join(p.links)
     return text
 
 
@@ -287,7 +287,7 @@ def messages(st, prefilter=None):
 # ---------- OTP / link extraction ----------
 CODE_CTX = re.compile(
     r"(?:验证码|校验码|动态码|确认码|code|otp|pin|verification|passcode)"
-    r"[^0-9#]{0,24}?(?<!#)(\d(?:[ \-]?\d){3,7})", re.I)
+    r"[^0-9#]{0,24}?(?<!#)(\d(?:[ \-]?\d){3,7})(?![ \-]?\d)", re.I)
 LINK_CTX = re.compile(
     r"https?://[^\s\"'<>]+(?:verify|confirm|activate|magic|login|auth|token|"
     r"reset-password|signin|invite|callback|password)[^\s\"'<>]*", re.I)
@@ -295,7 +295,6 @@ STATIC_EXT = re.compile(r"\.(?:png|jpe?g|gif|svg|css|js|ico|woff2?)(?:\?|$)", re
 
 
 def extract(text):
-    text = html_mod.unescape(text)
     m = CODE_CTX.search(text)
     code = re.sub(r"[ \-]", "", m.group(1)) if m else None
     if code and re.fullmatch(r"(?:19|20)\d{6}", code):  # YYYYMMDD date, not a code
@@ -375,7 +374,8 @@ def poll(args, want_otp):
 
 def poll_until_deadline(args, want_otp):
     st = load_state(args.session)
-    history = set() if args.fresh else set(st.get("seen_ids") or [])
+    seen_order = [] if args.fresh else list(dict.fromkeys(st.get("seen_ids") or []))
+    history = set(seen_order)
     seen = set(history)
     observed = set()
     last_error = None
@@ -402,6 +402,8 @@ def poll_until_deadline(args, want_otp):
         if time.monotonic() >= deadline:
             break
         for m in msgs:
+            if m["id"] not in seen:
+                seen_order.append(m["id"])
             seen.add(m["id"])
             code, link = extract(m["subject"] + "\n" + m["text"])
             base = {"address": st["address"], "provider": st["provider"],
@@ -409,14 +411,14 @@ def poll_until_deadline(args, want_otp):
                     "public": st["provider"] in PUBLIC_PROVIDERS}
             if want_otp:
                 if code or link:
-                    st["seen_ids"] = sorted(seen)[-50:]; save_state(st)
+                    st["seen_ids"] = seen_order[-50:]; save_state(st)
                     emit(args,
                          {"code": code, "link": link, "from": m["from"],
                           "subject": m["subject"], **base},
                          [x for x in (code, link) if x])
                     return
                 continue
-            st["seen_ids"] = sorted(seen)[-50:]; save_state(st)
+            st["seen_ids"] = seen_order[-50:]; save_state(st)
             emit(args,
                  {"from": m["from"], "subject": m["subject"],
                   "text": m["text"].strip(), **base},

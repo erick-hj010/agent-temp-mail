@@ -38,3 +38,19 @@ class TempMailEdgeTests(unittest.TestCase):
   def test_extract_handles_otp_and_links(self):
     self.assertEqual(tm.extract("Your code is 048215"), ("048215", None))
     self.assertEqual(tm.extract("Visit https://example.test/login"), (None, "https://example.test/login"))
+
+
+  def test_extract_does_not_truncate_long_number(self):
+    self.assertEqual(
+        tm.extract("Verification request 123456789012; code: 654321")[0], "654321")
+    self.assertEqual(
+        tm.extract("code 1234 5678 9012; otp 246810")[0], "246810")
+
+  def test_extract_keeps_not_before_query_param(self):
+    html = ('<a href="https://app.example/verify?token=abc'
+            '&amp;not_before=1">Verify</a>')
+    code, link = tm.extract(tm.html_to_text(html))
+    self.assertEqual(link, "https://app.example/verify?token=abc&not_before=1")
+    self.assertEqual(
+        tm.extract("https://app.example/verify?token=abc&not_before=1")[1],
+        "https://app.example/verify?token=abc&not_before=1")
