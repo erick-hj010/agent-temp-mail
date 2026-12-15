@@ -43,17 +43,22 @@ def state_path(session):
     # Default session keeps the v0.1 path for backward compatibility.
     if not session or session == "default":
         return os.path.join(CACHE, "state.json")
-    safe = re.sub(r"[^A-Za-z0-9_.-]", "_", session)
-    if safe != session:  # avoid a/b vs a_b collisions
-        safe += "-" + hashlib.sha256(session.encode()).hexdigest()[:8]
-    return os.path.join(CACHE, f"state-{safe}.json")
+    if re.fullmatch(r"[A-Za-z0-9_.-]+", session):
+        return os.path.join(CACHE, f"state-{session}.json")
+    # Escaped sessions live apart under their full hash: the old
+    # sanitize+8-hex scheme let "a/b" collide with the literal session
+    # "a_b-<sha256('a/b')[:8]>". Pre-existing special-character sessions
+    # must run `new` again (their old state file is not migrated).
+    return os.path.join(CACHE, "escaped-sessions",
+                        hashlib.sha256(session.encode()).hexdigest() + ".json")
 
 
 def save_state(st, session=None):
     os.makedirs(CACHE, mode=0o700, exist_ok=True)
     os.chmod(CACHE, 0o700)
     path = state_path(session if session is not None else st.get("session"))
-    with tempfile.NamedTemporaryFile(mode="w", dir=CACHE, prefix=".state-",
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", dir=os.path.dirname(path), prefix=".state-",
                                      delete=False) as f:
         os.chmod(f.name, 0o600)
         json.dump(st, f)
@@ -269,6 +274,8 @@ def msgs_tempmailplus(st, prefilter=None):
             continue
         d = expect_dict(http("GET", f"https://tempmail.plus/api/mails/{m['mail_id']}?{q}"),
                         "tempmail.plus message")
+        if d.get("result") is False:
+            raise ValueError("tempmail.plus message: provider reported result=false")
         body = d.get("text") or html_to_text(d.get("html") or "")
         out.append({**meta, "text": body})
     return out

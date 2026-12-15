@@ -57,8 +57,22 @@ class TempMailTest(unittest.TestCase):
     def test_session_path_sanitizes_and_disambiguates(self):
         paths = [tm.state_path(s) for s in ("a/b", "a_b", "../x", "x")]
         self.assertEqual(len(paths), len(set(paths)))
-        self.assertTrue(all(os.path.dirname(p) == self.tempdir.name for p in paths))
+        self.assertTrue(all(p.startswith(self.tempdir.name + os.sep) for p in paths))
         self.assertNotIn("/../", paths[2])
+
+    def test_escaped_session_does_not_collide_with_literal_name(self):
+        import hashlib
+        literal = "a_b-" + hashlib.sha256(b"a/b").hexdigest()[:8]
+        self.assertNotEqual(tm.state_path("a/b"), tm.state_path(literal))
+        self.assertEqual(os.path.basename(os.path.dirname(tm.state_path("a/b"))),
+                         "escaped-sessions")
+
+    def test_escaped_session_state_roundtrip(self):
+        st = {"provider": "tempmail.plus", "address": "box@mailto.plus",
+              "session": "a/b", "seen_ids": []}
+        tm.save_state(st, "a/b")
+        self.assertEqual(tm.load_state("a/b")["address"], "box@mailto.plus")
+        self.assertEqual(os.stat(tm.state_path("a/b")).st_mode & 0o777, 0o600)
 
     def test_cache_environment_overrides(self):
         def loaded_cache(values):
@@ -282,6 +296,13 @@ class TempMailTest(unittest.TestCase):
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["text"], "message")
         self.assertEqual(request.call_count, 2)
+
+    def test_tempmailplus_detail_result_false_raises(self):
+        listing = {"result": True, "mail_list": [{"mail_id": 1, "from_mail": "a@x",
+                                                  "subject": "hello"}]}
+        with mock.patch.object(tm, "http", side_effect=[listing, {"result": False}]):
+            with self.assertRaisesRegex(ValueError, "result=false"):
+                tm.msgs_tempmailplus({"address": "a@mailto.plus"})
 
     def test_emit_json_and_text(self):
         payload = {"x": "二"}
